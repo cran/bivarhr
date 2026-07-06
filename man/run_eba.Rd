@@ -4,7 +4,14 @@
 \alias{run_eba}
 \title{Extreme-Bounds Analysis (EBA) over Control-Variable Combinations}
 \usage{
-run_eba(DT, spec = "C", k_bma_table = NULL, seed = 123)
+run_eba(
+  DT,
+  spec = "C",
+  control_combos,
+  k_bma_table = NULL,
+  seed = 123,
+  dir_csv = NULL
+)
 }
 \arguments{
 \item{DT}{A \code{data.table} or \code{data.frame} with the data passed
@@ -12,6 +19,11 @@ to \code{fit_one()}.}
 
 \item{spec}{Character scalar; model specification (e.g.\ \code{"A"},
 \code{"B"}, \code{"C"}, \code{"D"}) passed to \code{fit_one()}.}
+
+\item{control_combos}{A named list whose names are control tags
+(e.g.\ \code{"None"}, \code{"X1+X2"}, \code{"X1+X3+X4"}) and whose
+elements are the corresponding character vectors of control-variable
+names, defining which control sets to explore.}
 
 \item{k_bma_table}{Optional object (typically a named list or
 \code{list}-like structure) indexed by control-combination tags that
@@ -23,6 +35,12 @@ CSV is missing, the function falls back to a default fit with
 \item{seed}{Integer; base random seed for the fits. For different
 control combinations, the seed is jittered to avoid identical
 pseudo-random sequences.}
+
+\item{dir_csv}{Character scalar or \code{NULL}; directory where BMA
+weight CSV files are read from and where the coefficient table
+(\code{"eba_coefficients.csv"}) is written. If \code{NULL} (default),
+no BMA files are read (each combination uses the default fit) and no
+CSV is written.}
 }
 \value{
 A \code{data.frame} with the columns:
@@ -42,17 +60,8 @@ for all regression blocks (\code{mu_I}, \code{pi_I}, \code{mu_C},
 \code{pi_C}).
 }
 \details{
-The function assumes the existence of:
-\itemize{
-\item \code{control_combos}: a named object whose names are control
-tags (e.g.\ \code{"None"}, \code{"X1+X2"}, \code{"X1+X3+X4"}),
-defining which control sets to explore.
-\item \code{dir_csv}: a character scalar with the directory where
-CSV files will be read/written.
-\item \code{fit_one()}: a function that fits a single bivariate
-hurdle model and returns at least \code{$fit} (CmdStanR fit) and
-\code{$des} (design matrices).
-}
+This function relies on \code{\link{fit_one}()}, which requires
+\pkg{cmdstanr} and a working CmdStan installation.
 
 For each control-combination tag \code{tag}:
 \itemize{
@@ -70,60 +79,39 @@ horseshoe hyperparameters.
 column names of the design matrices.
 }
 
-All coefficient summaries are stacked into a single table and written
-to \code{"eba_coefficients.csv"} in \code{dir_csv}.
+All coefficient summaries are stacked into a single table and, when
+\code{dir_csv} is supplied, written to \code{"eba_coefficients.csv"} in
+that directory.
 }
 \examples{
 \donttest{
-library(data.table)
+# This example fits Stan models and therefore runs only in an
+# interactive session with 'cmdstanr' and a working CmdStan.
+if (interactive() && requireNamespace("cmdstanr", quietly = TRUE)) {
+  DT <- data.table::data.table(
+    I = rpois(21, lambda = 4),
+    C = rpois(21, lambda = 3),
+    zI = rnorm(21),
+    zC = rnorm(21),
+    t_norm = seq(-1, 1, length.out = 21),
+    t_poly2 = seq(-1, 1, length.out = 21)^2,
+    Regime = factor(sample(c("A", "B"), 21, replace = TRUE)),
+    trans_PS = sample(0:1, 21, replace = TRUE),
+    trans_SF = sample(0:1, 21, replace = TRUE),
+    trans_FC = sample(0:1, 21, replace = TRUE),
+    log_exposure50 = rep(0, 21),
+    X1 = rnorm(21), X2 = rnorm(21), X3 = rnorm(21)
+  )
 
-# 1. Create a COMPLETE dummy dataset
-# This satisfies ALL requirements of build_design() and fit_one()
-DT <- data.table(
-  year = 2000:2020,
-  # Dependent variables (Raw)
-  I = rpois(21, lambda = 4),
-  C = rpois(21, lambda = 3),
-  # Dependent variables (Standardized/Transformed - required by build_design)
-  zI = rnorm(21),
-  zC = rnorm(21),
-  # Trend variables (required if include_trend=TRUE)
-  t_norm = seq(-1, 1, length.out = 21),
-  t_poly2 = seq(-1, 1, length.out = 21)^2,
-  # Regime (required if include_regimes=TRUE)
-  Regime = factor(sample(c("A", "B"), 21, replace = TRUE)),
-  # Transition dummies (required if include_transitions=TRUE)
-  # Specifically: trans_PS, trans_SF, trans_FC
-  trans_PS = sample(0:1, 21, replace = TRUE),
-  trans_SF = sample(0:1, 21, replace = TRUE),
-  trans_FC = sample(0:1, 21, replace = TRUE),
-  # Exposure offset (required by fit_one)
-  log_exposure50 = rep(0, 21),
-  # Control variables (used in this specific example)
-  X1 = rnorm(21),
-  X2 = rnorm(21),
-  X3 = rnorm(21)
-)
+  combos <- list(
+    None       = character(0),
+    "X1+X2"    = c("X1", "X2"),
+    "X1+X2+X3" = c("X1", "X2", "X3")
+  )
 
-# 2. Define global objects required by run_eba
-control_combos <- list(
-  None      = character(0),
-  "X1+X2"   = c("X1", "X2"),
-  "X1+X2+X3"= c("X1", "X2", "X3")
-)
-
-# 3. Define global paths using tempdir()
-tmp_dir <- tempdir()
-dir_csv <- file.path(tmp_dir, "csv")
-if (!dir.exists(dir_csv)) dir.create(dir_csv, recursive = TRUE)
-
-# 4. Run the function
-# Note: This will attempt to run Stan. If CmdStan is not configured,
-# it might fail later, but the DATA error is fixed.
-try({
-  eba_tab <- run_eba(DT, spec = "C", k_bma_table = list(), seed = 123)
+  eba_tab <- run_eba(DT, spec = "C", control_combos = combos, seed = 123)
   print(head(eba_tab))
-})
+}
 }
 
 }

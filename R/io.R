@@ -1,6 +1,8 @@
-#' Export Results to Excel Workbook
+#' Export Results to an Excel Workbook
 #'
-#' Internal function to export results to an xlsx file.
+#' Writes a named list of analysis results to a single \code{.xlsx}
+#' workbook, one worksheet per result component, with basic formatting.
+#' Requires the \pkg{openxlsx} package (listed under \code{Suggests}).
 #'
 #' @param results Named list containing analysis results.
 #' @param output_path Full path for the output xlsx file.
@@ -8,11 +10,12 @@
 #'
 #' @return Invisible path to created file.
 #'
-#' @keywords internal
+#' @export
 export_results_xlsx <- function(results, output_path, verbose = TRUE) {
-  
+
   if (!requireNamespace("openxlsx", quietly = TRUE)) {
-    stop("Package 'openxlsx' required. Install with: install.packages('openxlsx')")
+    stop("Package 'openxlsx' is required for export_results_xlsx(). Please install it.",
+         call. = FALSE)
   }
   
   wb <- openxlsx::createWorkbook()
@@ -141,12 +144,17 @@ export_results_xlsx <- function(results, output_path, verbose = TRUE) {
 #' @export
 #'
 #' @examples
-#' \donttest{
 #' results <- list(
 #'   hurdle = data.frame(model = "test", elpd = -100),
 #'   te = data.frame(dir = "I->C", stat = 0.5, p_value = 0.01)
 #' )
-#' export_results(results, tempdir(), format = "both")
+#'
+#' # CSV export uses only imported packages and always works:
+#' export_results(results, tempdir(), format = "csv", verbose = FALSE)
+#'
+#' # Excel export additionally requires the 'openxlsx' package:
+#' if (requireNamespace("openxlsx", quietly = TRUE)) {
+#'   export_results(results, tempdir(), format = "xlsx", verbose = FALSE)
 #' }
 export_results <- function(results, output_dir, format = "xlsx", verbose = TRUE) {
   

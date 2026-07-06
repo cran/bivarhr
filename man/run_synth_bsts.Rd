@@ -4,7 +4,13 @@
 \alias{run_synth_bsts}
 \title{Synthetic Control via BSTS (CausalImpact)}
 \usage{
-run_synth_bsts(DT, outcome = c("I", "C"), control_var, seed = 123)
+run_synth_bsts(
+  DT,
+  outcome = c("I", "C"),
+  control_var,
+  seed = 123,
+  dir_csv = NULL
+)
 }
 \arguments{
 \item{DT}{A \code{data.frame} or \code{data.table} containing at least:
@@ -25,6 +31,10 @@ high values define the treated period (e.g., intensity of some
 intervention or shock proxy).}
 
 \item{seed}{Integer; random seed for reproducibility of the BSTS fit.}
+
+\item{dir_csv}{Character scalar or \code{NULL}; directory where the
+effect summary CSV is written. If \code{NULL} (default), nothing is
+written to disk.}
 }
 \value{
 On success, a list with components:
@@ -43,6 +53,10 @@ with treatment defined endogenously by a high level of a chosen
 control variable.
 }
 \details{
+This function requires the \pkg{CausalImpact} package (listed under
+\code{Suggests}); an informative error is raised at call time if it is
+not installed.
+
 The function:
 \enumerate{
 \item Selects the outcome series \code{y <- DT[[outcome]]}.
@@ -67,43 +81,30 @@ average absolute and relative effects from \code{impact$summary} and
 stores them in a small summary table with two rows:
 \code{"abs_effect_mean"} and \code{"rel_effect_mean"}.
 
-A CSV file named \code{"causalimpact_<control_var>_on_<outcome>.csv"} is
-written to the directory specified by a global character scalar
-\code{dir_csv}. If \code{CausalImpact()} fails, the function returns
+When \code{dir_csv} is supplied, a CSV file named
+\code{"causalimpact_<control_var>_on_<outcome>.csv"} is written to that
+directory. If \code{CausalImpact()} fails, the function returns
 \code{NULL}.
 }
 \examples{
 \donttest{
-library(data.table)
+# This example runs only when 'CausalImpact' is installed.
+if (requireNamespace("CausalImpact", quietly = TRUE)) {
+  DT <- data.frame(
+    I = rpois(30, lambda = 10),
+    C = rpois(30, lambda = 8),
+    EconCycle = rnorm(30),
+    PopDensity = rnorm(30),
+    Epidemics = rnorm(30),
+    Climate = rnorm(30),
+    War = rnorm(30),
+    t_norm = seq(-1, 1, length.out = 30)
+  )
 
-# 1. Create dummy data with ALL required predictors
-# The function explicitly selects: EconCycle, PopDensity, Epidemics, Climate, War, t_norm
-DT <- data.table(
-  year = 2000:2029,
-  I = rpois(30, lambda = 10),
-  C = rpois(30, lambda = 8),
-  # Predictors required by run_synth_bsts internal selection
-  EconCycle = rnorm(30),
-  PopDensity = rnorm(30),
-  Epidemics = rnorm(30),
-  Climate = rnorm(30),
-  War = rnorm(30),
-  t_norm = seq(-1, 1, length.out = 30)
-)
-
-# 2. Define global paths using tempdir() (Fixes CRAN policy)
-# run_synth_bsts writes output to 'dir_csv'
-tmp_dir <- tempdir()
-dir_csv <- file.path(tmp_dir, "csv")
-if (!dir.exists(dir_csv)) dir.create(dir_csv, recursive = TRUE)
-
-# 3. Run the function
-# We use "War" as the control variable to define the treatment period
-res_I <- run_synth_bsts(DT, outcome = "I", control_var = "War", seed = 123)
-
-# Inspect results if successful (might return NULL if fit fails or not enough data)
-if (!is.null(res_I)) {
-  print(res_I$summary)
+  res_I <- run_synth_bsts(DT, outcome = "I", control_var = "War", seed = 123)
+  if (!is.null(res_I)) {
+    print(res_I$summary)
+  }
 }
 }
 

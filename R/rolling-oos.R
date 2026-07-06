@@ -25,6 +25,9 @@
 #'   equally spaced cut points between 60\% and 90\% of the sample size is
 #'   used:
 #'   \code{seq(round(0.6 * nrow(DT)), round(0.9 * nrow(DT)), length.out = 5)}.
+#' @param dir_csv Character scalar or \code{NULL}; directory where the
+#'   rolling-OOS table (\code{"rolling_oos.csv"}) is written. If
+#'   \code{NULL} (default), nothing is written to disk.
 #'
 #' @details
 #' For each \code{Tcut} in \code{cuts}, the function:
@@ -45,9 +48,9 @@
 #'         \code{RMSE_C = sqrt(mean((yC - mC)^2))}.
 #' }
 #'
-#' Progress is reported via \pkg{progressr}. The resulting table is
-#' written as \code{"rolling_oos.csv"} in the directory specified by a
-#' global character scalar \code{dir_csv}.
+#' Progress is reported via \pkg{progressr}. When \code{dir_csv} is
+#' supplied, the resulting table is written as \code{"rolling_oos.csv"} in
+#' that directory.
 #'
 #' @return A \code{data.frame} with one row per \code{Tcut} and columns:
 #' \itemize{
@@ -93,7 +96,8 @@
 
 rolling_oos <- function(best_fit, DT, h = 5,
                         cuts = seq(round(0.6 * nrow(DT)),
-                                   round(0.9 * nrow(DT)), length.out = 5)) {
+                                   round(0.9 * nrow(DT)), length.out = 5),
+                        dir_csv = NULL) {
   res <- list()
   
   progressr::with_progress({
@@ -126,7 +130,10 @@ rolling_oos <- function(best_fit, DT, h = 5,
   })
   
   tab <- dplyr::bind_rows(res)
-  readr::write_csv(tab, file.path(dir_csv, "rolling_oos.csv"))
+  if (!is.null(dir_csv)) {
+    if (!dir.exists(dir_csv)) dir.create(dir_csv, recursive = TRUE)
+    readr::write_csv(tab, file.path(dir_csv, "rolling_oos.csv"))
+  }
   tab
 }
 

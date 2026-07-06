@@ -9,7 +9,8 @@ run_transfer_entropy(
   lags = 1:3,
   shuffles = 1000,
   seed = 123,
-  use_progress = TRUE
+  use_progress = TRUE,
+  dir_csv = NULL
 )
 }
 \arguments{
@@ -38,6 +39,10 @@ pre-whitening and transfer entropy computations.}
 
 \item{use_progress}{Logical; reserved for future use to toggle progress
 reporting. Currently not used.}
+
+\item{dir_csv}{Character scalar or \code{NULL}; directory where the
+transfer-entropy CSV files are written. If \code{NULL} (default),
+nothing is written to disk and results are returned in memory only.}
 }
 \value{
 A \code{data.frame} with one row per lag and type, and columns:
@@ -60,6 +65,10 @@ GLM and transfer entropy is then estimated for a grid of lags using
 to a combined summary.
 }
 \details{
+This function requires the \pkg{RTransferEntropy} package (listed under
+\code{Suggests}); an informative error is raised at call time if it is
+not installed.
+
 The function proceeds in four steps:
 \enumerate{
 \item \strong{Counts}: \code{I} and \code{C} are pre-whitened via
@@ -84,46 +93,32 @@ frame with a \code{type} column (\code{"counts"}, \code{"rates"},
 Internally, the helpers \code{\link{.get_stat}} and
 \code{\link{.get_pval}} are used to extract the transfer entropy
 statistic and p-value from the objects returned by
-\code{RTransferEntropy::transfer_entropy()}. The function assumes a
-global \code{dir_csv} object (character scalar) indicating the output
-directory for CSV files.
+\code{RTransferEntropy::transfer_entropy()}. CSV files are written only
+when \code{dir_csv} is supplied.
 }
 \examples{
 \donttest{
-library(data.table)
+# This example runs only when 'RTransferEntropy' is installed.
+if (requireNamespace("RTransferEntropy", quietly = TRUE)) {
+  DT <- data.table::data.table(
+    I = rpois(30, lambda = 10),
+    C = rpois(30, lambda = 8),
+    exposure50 = runif(30, 100, 200),
+    log_exposure50 = log(runif(30, 100, 200)),
+    t_norm = seq(-1, 1, length.out = 30),
+    Regime = factor(sample(c("A", "B"), 30, replace = TRUE)),
+    EconCycle = rnorm(30),
+    PopDensity = rnorm(30),
+    Epidemics = rnorm(30),
+    Climate = rnorm(30),
+    War = rnorm(30)
+  )
 
-# 1. Create dummy data with ALL covariates required by prewhiten_*_glm()
-# The internal GLM formulas likely include:
-# I ~ t_norm + Regime + EconCycle + PopDensity + Epidemics + Climate + War
-DT <- data.table(
-  year = 2000:2029,
-  I = rpois(30, lambda = 10),
-  C = rpois(30, lambda = 8),
-  exposure50 = runif(30, 100, 200),
-  log_exposure50 = log(runif(30, 100, 200)),
-  # Covariates
-  t_norm = seq(-1, 1, length.out = 30),
-  Regime = factor(sample(c("A", "B"), 30, replace = TRUE)),
-  EconCycle = rnorm(30),
-  PopDensity = rnorm(30),
-  Epidemics = rnorm(30),
-  Climate = rnorm(30),
-  War = rnorm(30)
-)
-
-# 2. Define global paths using tempdir() (Fixes CRAN policy)
-# run_transfer_entropy writes output to 'dir_csv'
-tmp_dir <- tempdir()
-dir_csv <- file.path(tmp_dir, "csv")
-if (!dir.exists(dir_csv)) dir.create(dir_csv, recursive = TRUE)
-
-# 3. Run the function
-# Using fewer shuffles for a faster example check
-te_tab <- run_transfer_entropy(DT, lags = 1, shuffles = 10, seed = 123)
-
-# Inspect results
-if (!is.null(te_tab)) {
-  print(subset(te_tab, type == "counts"))
+  # Fewer shuffles for a faster example.
+  te_tab <- run_transfer_entropy(DT, lags = 1, shuffles = 10, seed = 123)
+  if (!is.null(te_tab)) {
+    print(subset(te_tab, type == "counts"))
+  }
 }
 }
 

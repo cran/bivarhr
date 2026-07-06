@@ -30,33 +30,24 @@
 #'
 "_PACKAGE"
 utils::globalVariables(c(
- 
-  "dir_csv", "dir_figs", "dir_out", "dir_cmdstan", "dir_rmd",
-  
- 
   "elpd", "elpd_se", "fit_id", "rank_elpd", "FLOOR", "weight",
   "I_cat", "C_cat", "Regime", "Ic", "Cc", "R",
   "Ic_l1", "Cc_l1", "R_l1",
   "trans_PS", "trans_SF", "trans_FC",
   "..controls", "..x_cols", "..y_cols",
-  
- 
-  "EconCycle", "PopDensity", "Epidemics", "Climate", "War", 
+
+  "EconCycle", "PopDensity", "Epidemics", "Climate", "War",
   "t_norm", "t_poly2", "mid_year", "window_years",
   "exposure50", "log_exposure50",
-  
- 
+
   "TE_ItoC", "TE_CtoI", "p_ItoC", "p_CtoI", "lag",
-  
-  
+
   "C", "I", "zI", "zC",
-  
- 
-  "control_combos", "wb", "hs_idx",
-  
- 
+
+  # 'wb' is the openxlsx workbook used by the internal write helpers
+  "wb", "hs_idx",
+
   ".", ".SD", ".N", ".I", ".GRP", ".BY",
-  
- 
-  "fit_one_internal", "model", "k_grid", "hs_grid", "stan_code"
+
+  "model", "k_grid", "hs_grid", "stan_code"
 ))

@@ -31,11 +31,12 @@ fallback, and returns Pearson residuals to be used as a
 pre-whitened series.
 }
 \details{
-The function first attempts to fit a negative binomial GLM
-via \code{MASS::glm.nb()} with a log link and \code{log_exposure50}
-as an offset. If the fit fails (e.g., due to convergence issues),
-it falls back to a Poisson GLM via \code{glm(family = poisson())}
-with the same formula and offset.
+When the \pkg{MASS} package (listed under \code{Suggests}) is available,
+the function first attempts to fit a negative binomial GLM via
+\code{MASS::glm.nb()} with a log link and \code{log_exposure50} as an
+offset. If \pkg{MASS} is not installed or the fit fails (e.g., due to
+convergence issues), it falls back to a Poisson GLM via
+\code{glm(family = poisson())} with the same formula and offset.
 }
 \examples{
 \donttest{

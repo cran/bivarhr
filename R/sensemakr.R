@@ -12,8 +12,15 @@
 #' @param DT A \code{data.frame} or \code{data.table} containing at least
 #'   the columns \code{I}, \code{C}, \code{trans_FC}, \code{t_norm},
 #'   \code{PopDensity}, and \code{War}.
+#' @param dir_csv Character scalar or \code{NULL}; directory where the
+#'   sensitivity summaries (\code{"sensemakr_I_FC.csv"},
+#'   \code{"sensemakr_C_FC.csv"}) are written. If \code{NULL} (default),
+#'   nothing is written to disk.
 #'
 #' @details
+#' This function requires the \pkg{sensemakr} package (listed under
+#' \code{Suggests}); an informative error is raised at call time if it is
+#' not installed.
 #' For each outcome (\code{I} and \code{C}), an OLS model is estimated and
 #' passed to \code{sensemakr::sensemakr()} with:
 #' \itemize{
@@ -26,9 +33,7 @@
 #'   \item \code{"sensemakr_I_FC.csv"} for outcome \code{I}.
 #'   \item \code{"sensemakr_C_FC.csv"} for outcome \code{C}.
 #' }
-#'
-#' The function assumes that a global character scalar \code{dir_csv} is
-#' defined and points to the directory where CSV outputs should be saved.
+#' These files are written only when \code{dir_csv} is supplied.
 #'
 #' @return A list with components:
 #' \itemize{
@@ -40,44 +45,43 @@
 #'
 #' @examples
 #' \donttest{
-#' library(data.table)
+#' # This example runs only when 'sensemakr' is installed.
+#' if (requireNamespace("sensemakr", quietly = TRUE)) {
+#'   DT <- data.frame(
+#'     I = rpois(30, lambda = 5),
+#'     C = rpois(30, lambda = 3),
+#'     trans_FC = sample(0:1, 30, replace = TRUE),
+#'     t_norm = rnorm(30),
+#'     PopDensity = rnorm(30),
+#'     War = sample(0:1, 30, replace = TRUE)
+#'   )
 #'
-#' # 1. Create dummy data with ALL columns required by the lm() formulas
-#' DT <- data.table(
-#'   I = rpois(30, lambda = 5),
-#'   C = rpois(30, lambda = 3),
-#'   trans_FC = sample(0:1, 30, replace = TRUE),   # Treatment
-#'   t_norm = rnorm(30),                           # Trend/Time
-#'   PopDensity = rnorm(30),                       # Benchmark Covariate
-#'   War = sample(0:1, 30, replace = TRUE)         # Benchmark Covariate
-#' )
-#'
-#' # 2. Define global path using tempdir() (Fixes CRAN policy)
-#' # run_sensemakr writes output to 'dir_csv', so it must be defined.
-#' tmp_dir <- tempdir()
-#' dir_csv <- file.path(tmp_dir, "csv")
-#' if (!dir.exists(dir_csv)) dir.create(dir_csv, recursive = TRUE)
-#'
-#' # 3. Run the function
-#' # This requires the 'sensemakr' package to be installed.
-#' res_sense <- run_sensemakr(DT)
-#'
-#' # Inspect results
-#' if (!is.null(res_sense$I)) {
-#'   print(summary(res_sense$I))
+#'   res_sense <- run_sensemakr(DT)
+#'   if (!is.null(res_sense$I)) {
+#'     print(summary(res_sense$I))
+#'   }
 #' }
 #' }
 #'
 #' @export
 
-run_sensemakr <- function(DT) {
+run_sensemakr <- function(DT, dir_csv = NULL) {
+  if (!requireNamespace("sensemakr", quietly = TRUE)) {
+    stop("Package 'sensemakr' is required for run_sensemakr(). Please install it.",
+         call. = FALSE)
+  }
   lm_I <- lm(I ~ trans_FC + t_norm + PopDensity + War, data = DT)
-  sm_I <- sensemakr::sensemakr(lm_I, treatment = "trans_FC", benchmark_covariates = c("PopDensity","War"))
+  sm_I <- sensemakr::sensemakr(lm_I, treatment = "trans_FC",
+                               benchmark_covariates = c("PopDensity", "War"))
   lm_C <- lm(C ~ trans_FC + t_norm + PopDensity + War, data = DT)
-  sm_C <- sensemakr::sensemakr(lm_C, treatment = "trans_FC", benchmark_covariates = c("PopDensity","War"))
-  outI <- as.data.frame(summary(sm_I))
-  outC <- as.data.frame(summary(sm_C))
-  readr::write_csv(outI, file.path(dir_csv, "sensemakr_I_FC.csv"))
-  readr::write_csv(outC, file.path(dir_csv, "sensemakr_C_FC.csv"))
-  list(I=sm_I, C=sm_C)
+  sm_C <- sensemakr::sensemakr(lm_C, treatment = "trans_FC",
+                               benchmark_covariates = c("PopDensity", "War"))
+  if (!is.null(dir_csv)) {
+    if (!dir.exists(dir_csv)) dir.create(dir_csv, recursive = TRUE)
+    readr::write_csv(as.data.frame(summary(sm_I)),
+                     file.path(dir_csv, "sensemakr_I_FC.csv"))
+    readr::write_csv(as.data.frame(summary(sm_C)),
+                     file.path(dir_csv, "sensemakr_C_FC.csv"))
+  }
+  list(I = sm_I, C = sm_C)
 }

@@ -8,7 +8,8 @@ rolling_oos(
   best_fit,
   DT,
   h = 5,
-  cuts = seq(round(0.6 * nrow(DT)), round(0.9 * nrow(DT)), length.out = 5)
+  cuts = seq(round(0.6 * nrow(DT)), round(0.9 * nrow(DT)), length.out = 5),
+  dir_csv = NULL
 )
 }
 \arguments{
@@ -34,6 +35,10 @@ which to perform the rolling evaluation. By default, a grid of five
 equally spaced cut points between 60\\% and 90\\% of the sample size is
 used:
 \code{seq(round(0.6 * nrow(DT)), round(0.9 * nrow(DT)), length.out = 5)}.}
+
+\item{dir_csv}{Character scalar or \code{NULL}; directory where the
+rolling-OOS table (\code{"rolling_oos.csv"}) is written. If
+\code{NULL} (default), nothing is written to disk.}
 }
 \value{
 A \code{data.frame} with one row per \code{Tcut} and columns:
@@ -69,9 +74,9 @@ and \code{pred_C}.
 \code{RMSE_C = sqrt(mean((yC - mC)^2))}.
 }
 
-Progress is reported via \pkg{progressr}. The resulting table is
-written as \code{"rolling_oos.csv"} in the directory specified by a
-global character scalar \code{dir_csv}.
+Progress is reported via \pkg{progressr}. When \code{dir_csv} is
+supplied, the resulting table is written as \code{"rolling_oos.csv"} in
+that directory.
 }
 \examples{
 \donttest{

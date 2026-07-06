@@ -24,11 +24,16 @@ Invisible path to output directory.
 Exports analysis results to Excel and/or CSV format.
 }
 \examples{
-\donttest{
 results <- list(
   hurdle = data.frame(model = "test", elpd = -100),
   te = data.frame(dir = "I->C", stat = 0.5, p_value = 0.01)
 )
-export_results(results, tempdir(), format = "both")
+
+# CSV export uses only imported packages and always works:
+export_results(results, tempdir(), format = "csv", verbose = FALSE)
+
+# Excel export additionally requires the 'openxlsx' package:
+if (requireNamespace("openxlsx", quietly = TRUE)) {
+  export_results(results, tempdir(), format = "xlsx", verbose = FALSE)
 }
 }

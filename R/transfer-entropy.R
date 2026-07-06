@@ -18,11 +18,12 @@
 #'   \code{DT}.
 #'
 #' @details
-#' The function first attempts to fit a negative binomial GLM
-#' via \code{MASS::glm.nb()} with a log link and \code{log_exposure50}
-#' as an offset. If the fit fails (e.g., due to convergence issues),
-#' it falls back to a Poisson GLM via \code{glm(family = poisson())}
-#' with the same formula and offset.
+#' When the \pkg{MASS} package (listed under \code{Suggests}) is available,
+#' the function first attempts to fit a negative binomial GLM via
+#' \code{MASS::glm.nb()} with a log link and \code{log_exposure50} as an
+#' offset. If \pkg{MASS} is not installed or the fit fails (e.g., due to
+#' convergence issues), it falls back to a Poisson GLM via
+#' \code{glm(family = poisson())} with the same formula and offset.
 #'
 #' @return A numeric vector of Pearson residuals (one per row in \code{DT}
 #'   used in the fit).
@@ -51,8 +52,13 @@ prewhiten_count_glm <- function(DT, yname) {
     "EconCycle + PopDensity + Epidemics + Climate + War"
   ))
   off <- DT$log_exposure50
-  fit <- try(MASS::glm.nb(fm, data = DT, offset = off), silent = TRUE)
-  if (inherits(fit, "try-error")) fit <- glm(fm, data = DT, offset = off, family = poisson())
+  fit <- NULL
+  if (requireNamespace("MASS", quietly = TRUE)) {
+    fit <- try(MASS::glm.nb(fm, data = DT, offset = off), silent = TRUE)
+  }
+  if (is.null(fit) || inherits(fit, "try-error")) {
+    fit <- glm(fm, data = DT, offset = off, family = poisson())
+  }
   resid(fit, type = "pearson")
 }
 
@@ -260,8 +266,15 @@ prewhiten_bin_glm <- function(DT, yname) {
 #'   pre-whitening and transfer entropy computations.
 #' @param use_progress Logical; reserved for future use to toggle progress
 #'   reporting. Currently not used.
+#' @param dir_csv Character scalar or \code{NULL}; directory where the
+#'   transfer-entropy CSV files are written. If \code{NULL} (default),
+#'   nothing is written to disk and results are returned in memory only.
 #'
 #' @details
+#' This function requires the \pkg{RTransferEntropy} package (listed under
+#' \code{Suggests}); an informative error is raised at call time if it is
+#' not installed.
+#'
 #' The function proceeds in four steps:
 #' \enumerate{
 #'   \item \strong{Counts}: \code{I} and \code{C} are pre-whitened via
@@ -286,9 +299,8 @@ prewhiten_bin_glm <- function(DT, yname) {
 #' Internally, the helpers \code{\link{.get_stat}} and
 #' \code{\link{.get_pval}} are used to extract the transfer entropy
 #' statistic and p-value from the objects returned by
-#' \code{RTransferEntropy::transfer_entropy()}. The function assumes a
-#' global \code{dir_csv} object (character scalar) indicating the output
-#' directory for CSV files.
+#' \code{RTransferEntropy::transfer_entropy()}. CSV files are written only
+#' when \code{dir_csv} is supplied.
 #'
 #' @return A \code{data.frame} with one row per lag and type, and columns:
 #' \itemize{
@@ -303,49 +315,50 @@ prewhiten_bin_glm <- function(DT, yname) {
 #'
 #' @examples
 #' \donttest{
-#' library(data.table)
+#' # This example runs only when 'RTransferEntropy' is installed.
+#' if (requireNamespace("RTransferEntropy", quietly = TRUE)) {
+#'   DT <- data.table::data.table(
+#'     I = rpois(30, lambda = 10),
+#'     C = rpois(30, lambda = 8),
+#'     exposure50 = runif(30, 100, 200),
+#'     log_exposure50 = log(runif(30, 100, 200)),
+#'     t_norm = seq(-1, 1, length.out = 30),
+#'     Regime = factor(sample(c("A", "B"), 30, replace = TRUE)),
+#'     EconCycle = rnorm(30),
+#'     PopDensity = rnorm(30),
+#'     Epidemics = rnorm(30),
+#'     Climate = rnorm(30),
+#'     War = rnorm(30)
+#'   )
 #'
-#' # 1. Create dummy data with ALL covariates required by prewhiten_*_glm()
-#' # The internal GLM formulas likely include:
-#' # I ~ t_norm + Regime + EconCycle + PopDensity + Epidemics + Climate + War
-#' DT <- data.table(
-#'   year = 2000:2029,
-#'   I = rpois(30, lambda = 10),
-#'   C = rpois(30, lambda = 8),
-#'   exposure50 = runif(30, 100, 200),
-#'   log_exposure50 = log(runif(30, 100, 200)),
-#'   # Covariates
-#'   t_norm = seq(-1, 1, length.out = 30),
-#'   Regime = factor(sample(c("A", "B"), 30, replace = TRUE)),
-#'   EconCycle = rnorm(30),
-#'   PopDensity = rnorm(30),
-#'   Epidemics = rnorm(30),
-#'   Climate = rnorm(30),
-#'   War = rnorm(30)
-#' )
-#'
-#' # 2. Define global paths using tempdir() (Fixes CRAN policy)
-#' # run_transfer_entropy writes output to 'dir_csv'
-#' tmp_dir <- tempdir()
-#' dir_csv <- file.path(tmp_dir, "csv")
-#' if (!dir.exists(dir_csv)) dir.create(dir_csv, recursive = TRUE)
-#'
-#' # 3. Run the function
-#' # Using fewer shuffles for a faster example check
-#' te_tab <- run_transfer_entropy(DT, lags = 1, shuffles = 10, seed = 123)
-#'
-#' # Inspect results
-#' if (!is.null(te_tab)) {
-#'   print(subset(te_tab, type == "counts"))
+#'   # Fewer shuffles for a faster example.
+#'   te_tab <- run_transfer_entropy(DT, lags = 1, shuffles = 10, seed = 123)
+#'   if (!is.null(te_tab)) {
+#'     print(subset(te_tab, type == "counts"))
+#'   }
 #' }
 #' }
 #'
 #' @export
 
-run_transfer_entropy <- function(DT, lags = 1:3, shuffles = 1000, seed = 123, use_progress = TRUE) {
-  
+run_transfer_entropy <- function(DT, lags = 1:3, shuffles = 1000, seed = 123,
+                                 use_progress = TRUE, dir_csv = NULL) {
+
+  if (!requireNamespace("RTransferEntropy", quietly = TRUE)) {
+    stop("Package 'RTransferEntropy' is required for run_transfer_entropy(). Please install it.",
+         call. = FALSE)
+  }
+
   set.seed(seed)
-  
+  DT <- data.table::as.data.table(DT)
+
+  write_te <- function(tab, fname) {
+    if (!is.null(dir_csv)) {
+      if (!dir.exists(dir_csv)) dir.create(dir_csv, recursive = TRUE)
+      readr::write_csv(tab, file.path(dir_csv, fname))
+    }
+  }
+
   Iy_c <- prewhiten_count_glm(DT, "I")
   Cy_c <- prewhiten_count_glm(DT, "C")
   
@@ -358,8 +371,8 @@ run_transfer_entropy <- function(DT, lags = 1:3, shuffles = 1000, seed = 123, us
   
   tab_counts <- dplyr::bind_rows(lapply(lags, do_iter, Iy=Iy_c, Cy=Cy_c, shuf=shuffles, sd0=seed))
   tab_counts$type <- "counts"
-  readr::write_csv(tab_counts, file.path(dir_csv, "transfer_entropy_counts.csv"))
-  
+  write_te(tab_counts, "transfer_entropy_counts.csv")
+
   if (any(DT$exposure50 <= 0, na.rm = TRUE)) stop("exposure50 <= 0 detected; correct before forming rates.")
   DT_rate <- data.table::copy(DT)
   DT_rate[, `:=`(I = I / exposure50, C = C / exposure50)]
@@ -367,18 +380,18 @@ run_transfer_entropy <- function(DT, lags = 1:3, shuffles = 1000, seed = 123, us
   Cy_r <- prewhiten_rate_glm(DT_rate, "C")
   tab_rates <- dplyr::bind_rows(lapply(lags, do_iter, Iy=Iy_r, Cy=Cy_r, shuf=shuffles, sd0=seed+1000))
   tab_rates$type <- "rates"
-  readr::write_csv(tab_rates, file.path(dir_csv, "transfer_entropy_rates.csv"))
-  
+  write_te(tab_rates, "transfer_entropy_rates.csv")
+
   DT_bin <- data.table::copy(DT)
   DT_bin[, `:=`(I = as.integer(I > 0), C = as.integer(C > 0))]
   Iy_b <- prewhiten_bin_glm(DT_bin, "I")
   Cy_b <- prewhiten_bin_glm(DT_bin, "C")
   tab_bin <- dplyr::bind_rows(lapply(lags, do_iter, Iy=Iy_b, Cy=Cy_b, shuf=shuffles, sd0=seed+2000))
   tab_bin$type <- "binary"
-  readr::write_csv(tab_bin, file.path(dir_csv, "transfer_entropy_binary.csv"))
-  
+  write_te(tab_bin, "transfer_entropy_binary.csv")
+
   tab_all <- dplyr::bind_rows(tab_counts, tab_rates, tab_bin)
-  readr::write_csv(tab_all, file.path(dir_csv, "transfer_entropy.csv"))
-  
+  write_te(tab_all, "transfer_entropy.csv")
+
   tab_all
 }

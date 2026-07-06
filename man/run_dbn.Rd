@@ -4,7 +4,7 @@
 \alias{run_dbn}
 \title{Fit a Two-Slice Dynamic Bayesian Network (DBN) for I, C, and Regime}
 \usage{
-run_dbn(DT)
+run_dbn(DT, dir_csv = NULL, dir_out = NULL, dir_figs = NULL)
 }
 \arguments{
 \item{DT}{A \code{data.frame} or \code{data.table} containing at least:
@@ -16,6 +16,18 @@ of \code{I} and \code{C}.
 The function internally renames these to \code{Ic}, \code{Cc}, and
 \code{R}, constructs their lag-1 counterparts, and drops rows with
 missing lags.}
+
+\item{dir_csv}{Character scalar or \code{NULL}; directory where the
+preprocessed data (\code{"dbn_data.csv"}) is written. If \code{NULL}
+(default), no CSV is written.}
+
+\item{dir_out}{Character scalar or \code{NULL}; directory where the
+fitted objects (\code{"dbn_fit.rds"}) are saved. If \code{NULL}
+(default), nothing is saved to disk.}
+
+\item{dir_figs}{Character scalar or \code{NULL}; directory where the
+DAG plot (\code{"dbn_graph.png"}) is written, if \pkg{Rgraphviz} is
+available. If \code{NULL} (default), no figure is produced.}
 }
 \value{
 A list with components:
@@ -34,6 +46,9 @@ using \pkg{bnlearn}. The network includes current and lag-1 nodes for
 each variable, with structural constraints enforcing the DBN topology.
 }
 \details{
+This function requires the \pkg{bnlearn} package (listed under
+\code{Suggests}); an informative error is raised at call time if it is
+not installed.
 The DBN is defined on the nodes
 \code{Ic}, \code{Cc}, \code{R}, \code{Ic_l1}, \code{Cc_l1}, \code{R_l1}.
 A blacklist is used to forbid arrows from current to lagged nodes, while
@@ -48,42 +63,26 @@ BDe score (\code{score = "bde"}) and imaginary sample size \code{iss = 10}.
 Parameters are then estimated via \code{bnlearn::bn.fit()} using Bayesian
 estimation with the same \code{iss}.
 
-If \pkg{Rgraphviz} is available, a graph of the learned DAG is produced
-and saved as \code{"dbn_graph.png"} in the directory specified by a
-global object \code{dir_figs} (character scalar). The preprocessed data
-used to fit the DBN are written to \code{"dbn_data.csv"} in \code{dir_csv},
-and the fitted objects are saved as \code{"dbn_fit.rds"} in \code{dir_out}.
-
-The function assumes that \code{dir_csv}, \code{dir_out}, and (optionally)
-\code{dir_figs} exist as global character scalars specifying output
-directories.
+If \pkg{Rgraphviz} is available and \code{dir_figs} is supplied, a graph
+of the learned DAG is produced and saved as \code{"dbn_graph.png"} in
+that directory. When \code{dir_csv} is supplied, the preprocessed data
+used to fit the DBN are written to \code{"dbn_data.csv"}; when
+\code{dir_out} is supplied, the fitted objects are saved as
+\code{"dbn_fit.rds"}.
 }
 \examples{
 \donttest{
-library(data.table)
+# This example runs only when 'bnlearn' is installed.
+if (requireNamespace("bnlearn", quietly = TRUE)) {
+  DT <- data.frame(
+    I_cat  = factor(sample(c("Low", "Medium", "High"), 100, replace = TRUE)),
+    C_cat  = factor(sample(c("Low", "Medium", "High"), 100, replace = TRUE)),
+    Regime = factor(sample(c("Growth", "Crisis"), 100, replace = TRUE))
+  )
 
-# 1. Create dummy data (Fixed: wrapped in factor() for bnlearn)
-DT <- data.table(
-  I_cat  = factor(sample(c("Low", "Medium", "High"), 100, replace = TRUE)),
-  C_cat  = factor(sample(c("Low", "Medium", "High"), 100, replace = TRUE)),
-  Regime = factor(sample(c("Growth", "Crisis"), 100, replace = TRUE))
-)
-
-# 2. Define global paths using tempdir()
-tmp_dir <- tempdir()
-dir_csv  <- file.path(tmp_dir, "csv")
-dir_out  <- file.path(tmp_dir, "dbn")
-dir_figs <- file.path(tmp_dir, "figs")
-
-dir.create(dir_csv,  showWarnings = FALSE, recursive = TRUE)
-dir.create(dir_out,  showWarnings = FALSE, recursive = TRUE)
-dir.create(dir_figs, showWarnings = FALSE, recursive = TRUE)
-
-# 3. Run the function
-dbn_res <- run_dbn(DT)
-
-# Inspect the result
-print(dbn_res$dag)
+  dbn_res <- run_dbn(DT)
+  print(dbn_res$dag)
+}
 }
 
 }

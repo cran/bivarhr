@@ -4,93 +4,132 @@
 \alias{run_hmm}
 \title{Hidden Markov Model (HMM) for Path Dependence (Counts I and C)}
 \usage{
-run_hmm(DT, nstates = 3, seed = NULL)
+run_hmm(
+  DT,
+  nstates = 3,
+  family = c("poisson", "nbinom"),
+  seed = NULL,
+  n_starts = 10,
+  max_iter = 500,
+  tol = 1e-08,
+  dir_csv = NULL,
+  dir_out = NULL
+)
 }
 \arguments{
 \item{DT}{A \code{data.frame} or \code{data.table} containing at least
-the columns \code{I} and \code{C}, interpreted as non-negative count
-series observed over time.}
+the columns \code{I} and \code{C}, interpreted as non-negative
+integer count series observed over time.}
 
-\item{nstates}{Integer; number of latent Markov states to fit in the
-HMM (default is 3).}
+\item{nstates}{Integer; number of latent Markov states (default 3).}
 
-\item{seed}{Integer or NULL; optional seed for reproducibility.
-If NULL (default), no seed is set and results may vary between runs.}
+\item{family}{Character; emission family, either \code{"poisson"}
+(default) or \code{"nbinom"} (Negative Binomial, mean--dispersion
+parametrization). Negative Binomial is recommended when the counts
+are overdispersed.}
+
+\item{seed}{Integer or \code{NULL}; seed controlling the random EM
+restarts. The first restart always uses a deterministic
+quantile-based initialization, so results are reproducible even when
+\code{seed} is \code{NULL}. The caller's random-number state is
+preserved (restored on exit).}
+
+\item{n_starts}{Integer; number of EM restarts (multi-start) used to
+mitigate convergence to a poor local optimum. The fit with the
+highest log-likelihood is returned (default 10).}
+
+\item{max_iter}{Integer; maximum EM iterations per restart (default 500).}
+
+\item{tol}{Numeric; relative convergence tolerance on the
+log-likelihood increase between EM iterations (default 1e-8).}
+
+\item{dir_csv}{Character scalar or \code{NULL}; directory where the
+state-sequence CSV (\code{"hmm_states.csv"}) is written. If
+\code{NULL} (default), no CSV is written.}
+
+\item{dir_out}{Character scalar or \code{NULL}; directory where the
+fitted HMM object (\code{"hmm_fit.rds"}) is saved. If \code{NULL}
+(default), the object is not saved to disk.}
 }
 \value{
-If the optimization succeeds, a list with components:
+An object of class \code{"bivarhr_hmm"}: a list with
 \itemize{
-\item \code{fit}: the fitted \code{"depmix"} model object.
-\item \code{states}: integer vector of inferred latent states (one
-per time point).
+\item \code{fit}: a list with \code{nstates}, \code{family}, the
+estimated parameters (\code{mu_I}, \code{mu_C}, and, for
+\code{"nbinom"}, \code{phi_I}, \code{phi_C}), \code{delta},
+\code{Gamma}, the maximized \code{logLik}, \code{npar},
+\code{AIC}, \code{BIC}, the smoothed state posteriors
+(\code{posterior}, a \eqn{T \times} \code{nstates} matrix), and
+convergence information (\code{iterations}, \code{converged}).
+\item \code{states}: integer vector of Viterbi-decoded latent states.
 }
-If fitting fails (e.g., non-convergence), the function returns
+If estimation fails (e.g., degenerate data), the function returns
 \code{NULL}.
 }
 \description{
-Fits a univariate time-series Hidden Markov Model (HMM) with Poisson
-emissions for the count variables \code{I} and \code{C} using
-\pkg{depmixS4}. The estimated state sequence is exported and the fit
-object is saved to disk.
+Fits a bivariate count Hidden Markov Model (HMM) to the series
+\code{I} and \code{C} with a self-contained, dependency-free base-R
+implementation of the Baum-Welch (EM) algorithm. Each latent state
+\eqn{j} emits \code{I} and \code{C} as \emph{conditionally independent}
+counts given the state, with either Poisson or Negative Binomial
+emissions. With Poisson emissions the model coincides with an
+intercept-only Poisson \code{depmix}; the Negative Binomial family adds
+a per-state, per-series dispersion parameter and is the appropriate
+choice for overdispersed counts (the same motivation as the hurdle
+negative-binomial core of this package).
 }
 \details{
-The model is specified via \code{depmixS4::depmix()} as a multivariate
-Poisson HMM with two observed series:
-\itemize{
-\item \code{I ~ 1}
-\item \code{C ~ 1}
-}
-and \code{nstates} hidden regimes. The function:
-\enumerate{
-\item Builds a data frame with columns \code{I} and \code{C}.
-\item Constructs the HMM with Poisson emission distributions for both
-series.
-\item Optionally sets a random seed if the \code{seed} argument is provided.
-\item Fits the model with \code{fit(mod, verbose = FALSE)} wrapped in
-\code{try()} to avoid stopping on optimization failures.
-\item If fitting succeeds, extracts the posterior state sequence via
-\code{depmixS4::posterior()}.
-}
+\strong{Model.} The parameters are an initial-state distribution
+\eqn{\delta} (length \code{nstates}), a row-stochastic transition
+matrix \eqn{\Gamma}, per-state means \eqn{\mu^I_j}, \eqn{\mu^C_j} and,
+for \code{family = "nbinom"}, per-state dispersions \eqn{\phi^I_j},
+\eqn{\phi^C_j}. The emission density at time \eqn{t} in state \eqn{j}
+factorizes as
+\deqn{b_j(t) = f(I_t; \mu^I_j, \phi^I_j)\, f(C_t; \mu^C_j, \phi^C_j),}
+with \eqn{f} the Poisson or Negative Binomial mass function. As
+\eqn{\phi \to \infty} the Negative Binomial converges to the Poisson.
 
-The function assumes that two global character scalars are defined:
-\itemize{
-\item \code{dir_csv}: directory where the state sequence CSV will
-be written.
-\item \code{dir_out}: directory where the fitted HMM object RDS will
-be saved.
-}
-A CSV file named \code{"hmm_states.csv"} is written to \code{dir_csv}
-with columns \code{t} (time index) and \code{state} (most probable
-state). The fitted HMM object is saved as \code{"hmm_fit.rds"} in
-\code{dir_out}.
+\strong{Estimation.} The Baum-Welch algorithm is used. A vectorized,
+\emph{log-space} forward-backward pass computes the smoothed state and
+transition posteriors (E-step) using the log-sum-exp identity, so the
+recursion is numerically stable for long series and small emission
+probabilities. The M-step updates \eqn{\delta} and \eqn{\Gamma} in
+closed form; the means \eqn{\mu} are the posterior-weighted sample
+means; for Negative Binomial emissions the dispersions \eqn{\phi} are
+updated by a bounded one-dimensional maximization of the weighted
+emission log-likelihood. The EM iteration is monotone in the
+log-likelihood; convergence is declared on a relative increase below
+\code{tol}.
+
+\strong{Robustness.} Several safeguards are applied: multiple restarts
+(the first deterministic, the rest random) keep the best fit; empty or
+near-empty states retain their previous parameters instead of
+collapsing; the RNG state of the caller is preserved; and the estimated
+states are relabeled into a canonical order (increasing \eqn{\mu^I}) so
+that the output is invariant to the arbitrary labeling of hidden states.
+Model-selection criteria \code{AIC} and \code{BIC} are returned to help
+choose \code{nstates}.
+
+When \code{dir_csv} is supplied, a CSV named \code{"hmm_states.csv"} is
+written with columns \code{t} and \code{state}; when \code{dir_out} is
+supplied, the fitted object is saved as \code{"hmm_fit.rds"}.
 }
 \examples{
-\donttest{
-library(data.table)
-
-# 1. Create dummy data (Only 'I' and 'C' counts are required by this function)
-DT <- data.table(
-  I = rpois(50, lambda = 4),
-  C = rpois(50, lambda = 3)
+DT <- data.frame(
+  I = rpois(40, lambda = 4),
+  C = rpois(40, lambda = 3)
 )
 
-# 2. Define global paths using tempdir() (Fixes CRAN policy)
-# run_hmm expects these variables to exist in the global environment
-tmp_dir <- tempdir()
-dir_csv <- file.path(tmp_dir, "csv")
-dir_out <- file.path(tmp_dir, "hmm")
-
-dir.create(dir_csv, showWarnings = FALSE, recursive = TRUE)
-dir.create(dir_out, showWarnings = FALSE, recursive = TRUE)
-
-# 3. Run the function
-# Using nstates=2 for a faster example check
-res_hmm <- run_hmm(DT, nstates = 2)
-
-# Inspect result if successful
+# 'n_starts' is kept small here for speed; the default (10) is more robust.
+res_hmm <- run_hmm(DT, nstates = 2, seed = 1, n_starts = 2)
 if (!is.null(res_hmm)) {
-  print(table(res_hmm$states))
+  print(res_hmm)
+  table(res_hmm$states)
 }
+
+\donttest{
+# Negative Binomial emissions for overdispersed counts:
+res_nb <- run_hmm(DT, nstates = 2, family = "nbinom", seed = 1, n_starts = 2)
 }
 
 }

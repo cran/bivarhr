@@ -251,7 +251,7 @@ smoketest_floor_elpd_invariance <- function(
     results <- lapply(seq_len(nrow(param_grid)), function(i) {
       row <- param_grid[i, ]
       
-      fit_result <- fit_one_internal(
+      fit_result <- fit_one(
         DT = DT,
         k = as.integer(row$k),
         spec = spec,

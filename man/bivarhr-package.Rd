@@ -13,4 +13,9 @@ comprehensive causal inference methods.
 \author{
 \strong{Maintainer}: José Mauricio Gómez Julián \email{isadore.nabi@pm.me} (\href{https://orcid.org/0009-0000-2412-3150}{ORCID})
 
+Authors:
+\itemize{
+  \item José Mauricio Gómez Julián \email{isadore.nabi@pm.me} (\href{https://orcid.org/0009-0000-2412-3150}{ORCID})
+}
+
 }

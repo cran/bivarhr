@@ -422,27 +422,54 @@ test_that("run_transfer_entropy works with RTransferEntropy", {
   expect_true("lag" %in% names(result))
 })
 
-test_that("run_hmm works with depmixS4", {
-  skip_on_cran()
-  skip_if_not_installed("depmixS4")
-  
-  DT <- create_test_data(40)
-  
-  temp_dir <- tempdir()
-  
-  result <- tryCatch({
-    assign("dir_csv", temp_dir, envir = .GlobalEnv)
-    assign("dir_out", temp_dir, envir = .GlobalEnv)
-    run_hmm(DT, nstates = 2)
-  }, error = function(e) NULL,
-  finally = {
-    if (exists("dir_csv", envir = .GlobalEnv)) rm("dir_csv", envir = .GlobalEnv)
-    if (exists("dir_out", envir = .GlobalEnv)) rm("dir_out", envir = .GlobalEnv)
-  })
-  
-  skip_if(is.null(result), "run_hmm failed or did not converge")
-  
-  expect_true(is.list(result))
+test_that("run_hmm (base-R Poisson HMM) returns a valid decoding", {
+  # Two clearly separated Poisson regimes.
+  set.seed(42)
+  true_state <- rep(c(1L, 2L), each = 40)
+  y_I <- rpois(80, c(2, 15)[true_state])
+  y_C <- rpois(80, c(1, 10)[true_state])
+  DT <- data.frame(I = y_I, C = y_C)
+
+  result <- run_hmm(DT, nstates = 2, seed = 1, n_starts = 3)
+
+  expect_s3_class(result, "bivarhr_hmm")
+  expect_length(result$states, 80)
+  expect_true(all(result$states %in% 1:2))
+  expect_true(is.finite(result$fit$logLik))
+  # Canonical ordering: state means are non-decreasing.
+  expect_false(is.unsorted(result$fit$mu_I))
+  # Rows of the transition matrix are proper distributions.
+  expect_equal(unname(rowSums(result$fit$Gamma)), rep(1, 2), tolerance = 1e-6)
+  # Model-selection criteria are reported.
+  expect_true(is.finite(result$fit$AIC) && is.finite(result$fit$BIC))
+  # Viterbi recovers the two regimes up to label switching.
+  agree <- max(mean(result$states == true_state),
+               mean(result$states == (3L - true_state)))
+  expect_gt(agree, 0.9)
+})
+
+test_that("run_hmm supports Negative Binomial emissions", {
+  set.seed(7)
+  ts <- rep(c(1L, 2L), each = 40)
+  DT <- data.frame(I = rnbinom(80, size = c(1.5, 2)[ts], mu = c(3, 20)[ts]),
+                   C = rnbinom(80, size = c(1, 1.5)[ts], mu = c(2, 12)[ts]))
+  res <- run_hmm(DT, nstates = 2, family = "nbinom", seed = 1, n_starts = 3)
+  expect_s3_class(res, "bivarhr_hmm")
+  expect_equal(res$fit$family, "nbinom")
+  expect_length(res$fit$phi_I, 2)
+  expect_true(all(is.finite(res$fit$phi_I)))
+})
+
+test_that("run_hmm is reproducible and writes optional CSV", {
+  DT <- data.frame(I = rpois(40, 4), C = rpois(40, 3))
+  r1 <- run_hmm(DT, nstates = 2, seed = 7, n_starts = 3)
+  r2 <- run_hmm(DT, nstates = 2, seed = 7, n_starts = 3)
+  expect_identical(r1$states, r2$states)
+
+  tmp <- file.path(tempdir(), "hmm_csv_test")
+  run_hmm(DT, nstates = 2, seed = 7, n_starts = 2, dir_csv = tmp)
+  expect_true(file.exists(file.path(tmp, "hmm_states.csv")))
+  unlink(tmp, recursive = TRUE)
 })
 
 test_that("summarise_hurdle_top3_posthoc handles NULL input", {
